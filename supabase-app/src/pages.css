@@ -1,0 +1,9 @@
+.app-nav{display:flex;gap:8px;margin:0 0 18px;padding:5px;border:1px solid #e5eaf2;border-radius:14px;background:#fff}
+.app-nav button{flex:1;border:0;border-radius:10px;padding:11px 8px;background:transparent;color:#52617c;font-weight:650}
+.app-nav button.active{background:#345de0;color:#fff}
+.support-links{display:grid;gap:10px;margin:20px 0}
+.support-link{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px;border:1px solid #e5eaf2;border-radius:12px;color:#18233b;text-decoration:none}
+.support-link:hover{border-color:#345de0;background:#f8faff}
+.support-link strong{color:#345de0}
+.support-link span{color:#71809a;text-align:right}
+@media(max-width:420px){.app-nav{gap:4px}.app-nav button{font-size:12px;padding:10px 5px}.support-link{align-items:flex-start;flex-direction:column;gap:5px}.support-link span{text-align:left}}

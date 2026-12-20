@@ -35,6 +35,8 @@ The checkout function verifies the caller's Supabase access token itself. The we
 
 The app calls `create-paystack-checkout`, which creates the pending order server-side and initializes Paystack Checkout. Wallet credits and successful transactions are created only after the signed `charge.success` webhook. A database function uses row locking and unique constraints so retries cannot credit the same order twice. Authenticated users can only read their own profile, wallet, orders, and transactions; the browser has no write policy for payment records or wallet balances.
 
+Signed-in users can open Settings to update their display name or six-digit password, and Customer service for phone, WhatsApp, and email support.
+
 ## Deploying the web app
 
 Build with `npm run build`; the GitHub Pages workflow publishes `supabase-app/dist`. The built app is also present at the repository root for branch-based Pages deployments.

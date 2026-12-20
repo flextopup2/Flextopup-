@@ -1,9 +1,11 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabaseClient';
+import './pages.css';
 
 type Order = { id: string; reference: string; amount_kobo: number; status: string; created_at: string };
 type Wallet = { balance_kobo: number };
+type AppPage = 'home' | 'settings' | 'support';
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
 const toSupabasePhone = (value: string) => {
   const digits = value.replace(/\D/g, '');
@@ -29,6 +31,10 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [page, setPage] = useState<AppPage>('home');
+  const [newName, setNewName] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
@@ -112,6 +118,34 @@ export default function App() {
 
   async function signOut() { await supabase.auth.signOut(); setWallet(null); setOrders([]); }
 
+  async function saveName(event: FormEvent) {
+    event.preventDefault();
+    if (!session || !newName.trim()) return;
+    setBusy(true); setMessage('');
+    try {
+      const { error: authError } = await supabase.auth.updateUser({ data: { display_name: newName.trim() } });
+      if (authError) throw authError;
+      const { error: profileError } = await supabase.from('profiles').update({ display_name: newName.trim() }).eq('id', session.user.id);
+      if (profileError) throw profileError;
+      setMessage('Your name has been updated.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not update your name.'); }
+    finally { setBusy(false); }
+  }
+
+  async function changePassword(event: FormEvent) {
+    event.preventDefault(); setMessage('');
+    if (!/^\d{6}$/.test(newPassword)) { setMessage('Choose a password with exactly 6 digits.'); return; }
+    if (newPassword !== confirmPassword) { setMessage('The new passwords do not match.'); return; }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword(''); setConfirmPassword('');
+      setMessage('Your password has been changed.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not change your password.'); }
+    finally { setBusy(false); }
+  }
+
   if (loading) return <main className="shell"><p>Loading FlexTopUp…</p></main>;
 
   return <main className="shell">
@@ -141,6 +175,12 @@ export default function App() {
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
       <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
+      <nav className="app-nav" aria-label="Main navigation">
+        <button className={page === 'home' ? 'active' : ''} onClick={() => { setPage('home'); setMessage(''); }}>Home</button>
+        <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); }}>Settings</button>
+        <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
+      </nav>
+      {page === 'home' ? <>
       <section className="balance"><div><span className="muted">Available wallet balance</span><strong>{naira(wallet?.balance_kobo ?? 0)}</strong></div><span className="walletIcon">₦</span></section>
       <section className="panel"><h2>Fund your wallet</h2><p className="muted">Secure payment powered by Paystack.</p>
         <form className="stack" onSubmit={fundWallet}><label>Amount (₦)<input type="number" min="100" max="50000" step="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 1000" required /></label>
@@ -150,6 +190,38 @@ export default function App() {
       <section className="panel"><div className="row"><div><h2>Recent orders</h2><p className="muted">Payment status updates after webhook confirmation.</p></div><button className="quiet" onClick={() => void refresh()}>Refresh</button></div>
         {orders.length === 0 ? <p className="empty">No wallet orders yet.</p> : <div className="orders">{orders.map(order => <article className="order" key={order.id}><div><strong>{naira(order.amount_kobo)}</strong><small>{new Date(order.created_at).toLocaleString()}</small><code>{order.reference}</code></div><span className={`status ${order.status}`}>{order.status}</span></article>)}</div>}
       </section>
+      </> : page === 'settings' ? <>
+        <section className="panel">
+          <h2>Account settings</h2>
+          <p className="muted">Manage your profile and sign-in details.</p>
+          <form className="stack" onSubmit={saveName}>
+            <label>Full name<input value={newName || String(session.user.user_metadata?.display_name ?? '')} onChange={e => setNewName(e.target.value)} autoComplete="name" required /></label>
+            <label>Email address<input value={session.user.email ?? 'Phone sign-in account'} readOnly /></label>
+            {session.user.phone && <label>Phone number<input value={session.user.phone} readOnly /></label>}
+            <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
+          </form>
+        </section>
+        <section className="panel">
+          <h2>Change password</h2>
+          <p className="muted">Choose a new six-digit numeric password.</p>
+          <form className="stack" onSubmit={changePassword}>
+            <label>New 6-digit password<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
+            <label>Confirm new password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
+            <button className="primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
+          </form>
+        </section>
+      </> : <>
+        <section className="panel">
+          <h2>Customer service</h2>
+          <p className="muted">Need help with your account or a payment? Contact our support team.</p>
+          <div className="support-links">
+            <a className="support-link" href="tel:07078269788"><strong>Call us</strong><span>07078269788</span></a>
+            <a className="support-link" href="https://wa.me/2347078269788" target="_blank" rel="noreferrer"><strong>WhatsApp</strong><span>Chat with support</span></a>
+            <a className="support-link" href="mailto:flextopup2@gmail.com"><strong>Email</strong><span>flextopup2@gmail.com</span></a>
+          </div>
+          <p className="footnote">For payment questions, include your Paystack payment reference. Never share your password or verification code with anyone.</p>
+        </section>
+      </>}
     </>}
     <footer>Payments are confirmed by Paystack’s signed server-side webhook.</footer>
   </main>;
