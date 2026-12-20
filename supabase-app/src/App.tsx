@@ -16,11 +16,13 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email');
   const [amount, setAmount] = useState('');
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -66,6 +68,21 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function submitEmailAuth(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      if (!/^\d{6}$/.test(password)) throw new Error('Your password must be exactly 6 digits.');
+      const result = mode === 'register'
+        ? await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName } } })
+        : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (result.error) throw result.error;
+      if (mode === 'register' && !result.data.session) {
+        setMessage('Account created. Check your email to confirm your address, then sign in.');
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Authentication failed.'); }
+    finally { setBusy(false); }
+  }
+
   async function verifyPhoneCode(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
@@ -102,10 +119,19 @@ export default function App() {
     {message && <div className="notice" role="status">{message}</div>}
     {!session ? <section className="panel auth">
       <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
-      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : 'Use one phone number and a 6-digit password. Each phone number can register one account.'}</p>
+      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : 'Register or sign in with your email address or phone number.'}</p>
+      {!phoneOtpSent && <div className="row">
+        <button type="button" className={authMethod === 'email' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('email'); setMessage(''); }}>Email</button>
+        <button type="button" className={authMethod === 'phone' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('phone'); setMessage(''); }}>Phone</button>
+      </div>}
       {phoneOtpSent ? <form onSubmit={verifyPhoneCode} className="stack">
         <label>6-digit SMS code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} required /></label>
         <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify and create account'}</button>
+      </form> : authMethod === 'email' ? <form onSubmit={submitEmailAuth} className="stack">
+        {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
+        <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
+        <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in with email' : 'Create account with email'}</button>
       </form> : <form onSubmit={submitPhoneAuth} className="stack">
         {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
         <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d\s()-]/g, ''))} placeholder="08012345678" type="tel" inputMode="tel" autoComplete="tel" maxLength={14} required /></label>
@@ -113,7 +139,7 @@ export default function App() {
         <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
       </form>}
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
-      <p className="footnote">New accounts must verify their phone by SMS. A 6-digit password is easy to remember but less secure than a longer password.</p>
+      <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
       <section className="balance"><div><span className="muted">Available wallet balance</span><strong>{naira(wallet?.balance_kobo ?? 0)}</strong></div><span className="walletIcon">₦</span></section>
       <section className="panel"><h2>Fund your wallet</h2><p className="muted">Secure payment powered by Paystack.</p>
