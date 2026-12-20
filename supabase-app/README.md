@@ -20,7 +20,8 @@ The Supabase URL is configured for the supplied project. The publishable key is 
 2. In Supabase Authentication settings, enable Email and Phone auth. Configure email confirmation as desired; for phone accounts, require confirmation and configure an SMS provider. The app accepts Nigerian local phone format (e.g. `08012345678`) and converts it for Supabase.
 3. Users can register or sign in with an email address or phone number and a six-digit numeric password. Email registration may require confirming the email; phone registration requires SMS confirmation. Supabase enforces uniqueness for each email address and each phone number, but does not automatically link an individual's separate email and phone accounts.
 4. The six-digit password is intentionally short at the user's request and is less secure than a longer password. Use Supabase's rate limits and abuse protections; a longer password is recommended for real payment accounts.
-5. Deploy the two Edge Functions from this directory using the Supabase CLI (see commands below). Set secrets before deployment:
+5. To enable passkey (fingerprint/face/PIN) sign-in, open **Authentication → Passkeys** in the Supabase Dashboard and enable it. Set the relying party display name to `FlexTopUp`, relying party ID to `flextopup2.github.io`, and allowed origin to `https://flextopup2.github.io`. The app uses Supabase JS passkey support; passkeys require a supported browser and HTTPS. A user's device determines whether it prompts for fingerprint, face recognition, PIN, or a security key. Passkey support in Supabase JS is currently experimental.
+6. Deploy the two Edge Functions from this directory using the Supabase CLI (see commands below). Set secrets before deployment:
 
 ```sh
 supabase secrets set PAYSTACK_SECRET_KEY=YOUR_PAYSTACK_SECRET
@@ -30,8 +31,8 @@ supabase functions deploy paystack-webhook --no-verify-jwt
 
 The checkout function verifies the caller's Supabase access token itself. The webhook intentionally does not use Supabase JWT verification; it validates Paystack's `x-paystack-signature` HMAC-SHA512 against the raw request body instead.
 
-6. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
-7. Configure secrets in Supabase Edge Functions; Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Never add the service-role key to the frontend.
+7. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
+8. Configure secrets in Supabase Edge Functions; Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Never add the service-role key to the frontend.
 
 The app calls `create-paystack-checkout`, which creates the pending order server-side and initializes Paystack Checkout. Wallet credits and successful transactions are created only after the signed `charge.success` webhook. A database function uses row locking and unique constraints so retries cannot credit the same order twice. Authenticated users can only read their own profile, wallet, orders, and transactions; the browser has no write policy for payment records or wallet balances.
 

@@ -7,4 +7,10 @@
 .support-link:hover{border-color:#345de0;background:#f8faff}
 .support-link strong{color:#345de0}
 .support-link span{color:#71809a;text-align:right}
+.passkey-add{width:100%;margin-top:16px}
+.passkey-login{width:100%;margin-top:8px}
+.passkey-list{display:grid;margin-top:18px}
+.passkey-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #edf0f5}
+.passkey-item strong,.passkey-item small{display:block}
+.passkey-item small{margin-top:4px;color:#8994a7;font-size:12px}
 @media(max-width:420px){.app-nav{gap:4px}.app-nav button{font-size:12px;padding:10px 5px}.support-link{align-items:flex-start;flex-direction:column;gap:5px}.support-link span{text-align:left}}

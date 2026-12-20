@@ -5,6 +5,7 @@ import './pages.css';
 
 type Order = { id: string; reference: string; amount_kobo: number; status: string; created_at: string };
 type Wallet = { balance_kobo: number };
+type UserPasskey = { id: string; friendly_name?: string; created_at: string; last_used_at?: string };
 type AppPage = 'home' | 'settings' | 'support';
 type RecoveryStep = 'none' | 'email-sent' | 'phone-code' | 'new-password';
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
@@ -37,6 +38,7 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [passkeys, setPasskeys] = useState<UserPasskey[]>([]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
@@ -176,6 +178,50 @@ export default function App() {
 
   async function signOut() { await supabase.auth.signOut(); setWallet(null); setOrders([]); }
 
+  function passkeyAvailable() {
+    return typeof window !== 'undefined' && window.isSecureContext && 'PublicKeyCredential' in window;
+  }
+
+  async function signInWithPasskey() {
+    setBusy(true); setMessage('');
+    try {
+      if (!passkeyAvailable()) throw new Error('Passkey sign-in requires a supported browser and a secure HTTPS connection.');
+      const { error } = await supabase.auth.signInWithPasskey();
+      if (error) throw error;
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Passkey sign-in failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function refreshPasskeys() {
+    const { data, error } = await supabase.auth.passkey.list();
+    if (error) throw error;
+    setPasskeys(data ?? []);
+  }
+
+  async function registerPasskey() {
+    setBusy(true); setMessage('');
+    try {
+      if (!passkeyAvailable()) throw new Error('Passkeys require a supported browser and a secure HTTPS connection.');
+      const { error } = await supabase.auth.registerPasskey();
+      if (error) throw error;
+      await refreshPasskeys();
+      setMessage('Passkey added. You can now sign in with your device biometrics, PIN, or security key.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not add a passkey.'); }
+    finally { setBusy(false); }
+  }
+
+  async function removePasskey(passkeyId: string) {
+    if (!window.confirm('Remove this passkey from your account?')) return;
+    setBusy(true); setMessage('');
+    try {
+      const { error } = await supabase.auth.passkey.delete({ passkeyId });
+      if (error) throw error;
+      await refreshPasskeys();
+      setMessage('Passkey removed.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not remove the passkey.'); }
+    finally { setBusy(false); }
+  }
+
   async function saveName(event: FormEvent) {
     event.preventDefault();
     if (!session || !newName.trim()) return;
@@ -252,6 +298,7 @@ export default function App() {
       </form>}
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
       {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
+      {!phoneOtpSent && mode === 'login' && <button className="secondary passkey-login" onClick={() => void signInWithPasskey()} disabled={busy || !passkeyAvailable()}>{busy ? 'Please wait…' : 'Sign in with fingerprint / passkey'}</button>}
       <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
       {page === 'home' ? <>
@@ -276,6 +323,20 @@ export default function App() {
           </form>
         </section>
         <section className="panel">
+          <h2>Fingerprint / passkey sign-in</h2>
+          <p className="muted">Add a passkey to sign in using your device’s fingerprint, face recognition, PIN, or security key. What appears depends on your device.</p>
+          <button className="primary passkey-add" onClick={() => void registerPasskey()} disabled={busy || !passkeyAvailable()}>
+            {busy ? 'Please wait…' : 'Add a passkey'}
+          </button>
+          {!passkeyAvailable() && <p className="footnote">Passkeys need a supported browser over HTTPS.</p>}
+          {passkeys.length > 0 && <div className="passkey-list">
+            {passkeys.map(passkey => <div className="passkey-item" key={passkey.id}>
+              <span><strong>{passkey.friendly_name || 'Passkey'}</strong><small>Added {new Date(passkey.created_at).toLocaleDateString()}</small></span>
+              <button className="quiet" onClick={() => void removePasskey(passkey.id)} disabled={busy}>Remove</button>
+            </div>)}
+          </div>}
+        </section>
+        <section className="panel">
           <h2>Change password</h2>
           <p className="muted">Choose a new six-digit numeric password.</p>
           <form className="stack" onSubmit={changePassword}>
@@ -298,7 +359,7 @@ export default function App() {
       </>}
       <nav className="app-nav" aria-label="Main navigation">
         <button className={page === 'home' ? 'active' : ''} onClick={() => { setPage('home'); setMessage(''); }}>Home</button>
-        <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); }}>Settings</button>
+        <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); void refreshPasskeys().catch(error => setMessage(error instanceof Error ? error.message : 'Could not load passkeys.')); }}>Settings</button>
         <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
       </nav>
     </>}
