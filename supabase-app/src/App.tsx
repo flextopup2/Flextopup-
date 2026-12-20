@@ -6,6 +6,7 @@ import './pages.css';
 type Order = { id: string; reference: string; amount_kobo: number; status: string; created_at: string };
 type Wallet = { balance_kobo: number };
 type AppPage = 'home' | 'settings' | 'support';
+type RecoveryStep = 'none' | 'email-sent' | 'phone-code' | 'new-password';
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
 const toSupabasePhone = (value: string) => {
   const digits = value.replace(/\D/g, '');
@@ -25,6 +26,7 @@ export default function App() {
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email');
+  const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>('none');
   const [amount, setAmount] = useState('');
   const [checkoutEmail, setCheckoutEmail] = useState('');
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -38,7 +40,10 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next);
+      if (event === 'PASSWORD_RECOVERY') setRecoveryStep('new-password');
+    });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -100,6 +105,59 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function beginPasswordRecovery() {
+    setBusy(true); setMessage('');
+    try {
+      if (authMethod === 'email') {
+        if (!email.trim()) throw new Error('Enter the email address on your account first.');
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}${window.location.pathname}`,
+        });
+        if (error) throw error;
+        setRecoveryStep('email-sent');
+        setMessage('If an account exists for that email, a password reset link will be sent.');
+      } else {
+        const normalizedPhone = toSupabasePhone(phone);
+        if (!normalizedPhone) throw new Error('Enter the 11-digit phone number on your account first.');
+        const { error } = await supabase.auth.signInWithOtp({
+          phone: normalizedPhone,
+          options: { shouldCreateUser: false },
+        });
+        if (error) throw error;
+        setRecoveryStep('phone-code');
+        setMessage('If an account exists for that phone number, a verification code will be sent by SMS.');
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not start password recovery.'); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyRecoveryPhone(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setMessage('');
+    try {
+      const normalizedPhone = toSupabasePhone(phone);
+      if (!normalizedPhone) throw new Error('Enter a valid 11-digit Nigerian phone number.');
+      const { error } = await supabase.auth.verifyOtp({ phone: normalizedPhone, token: otp, type: 'sms' });
+      if (error) throw error;
+      setRecoveryStep('new-password');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Code verification failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function saveRecoveredPassword(event: FormEvent) {
+    event.preventDefault(); setMessage('');
+    if (!/^\d{6}$/.test(newPassword)) { setMessage('Choose a password with exactly 6 digits.'); return; }
+    if (newPassword !== confirmPassword) { setMessage('The new passwords do not match.'); return; }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword(''); setConfirmPassword('');
+      setRecoveryStep('none');
+      setMessage('Your password has been reset.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not reset your password.'); }
+    finally { setBusy(false); }
+  }
+
   async function fundWallet(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     const nairaAmount = Number(amount);
@@ -151,7 +209,27 @@ export default function App() {
   return <main className="shell">
     <header className="top"><div className="brand"><span className="bolt">⚡</span><div><h1>FlexTopUp</h1><p>Wallet & payments</p></div></div>{session && <button className="quiet" onClick={signOut}>Sign out</button>}</header>
     {message && <div className="notice" role="status">{message}</div>}
-    {!session ? <section className="panel auth">
+    {recoveryStep === 'new-password' ? <section className="panel auth">
+      <h2>Choose a new password</h2>
+      <p className="muted">Set a new six-digit numeric password for your account.</p>
+      <form className="stack" onSubmit={saveRecoveredPassword}>
+        <label>New 6-digit password<input type="password" value={newPassword} onChange={e => setNewPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
+        <label>Confirm new password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Reset password'}</button>
+      </form>
+    </section> : recoveryStep === 'phone-code' ? <section className="panel auth">
+      <h2>Verify your phone</h2>
+      <p className="muted">Enter the SMS code sent to {phone} to reset your password.</p>
+      <form className="stack" onSubmit={verifyRecoveryPhone}>
+        <label>6-digit SMS code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} required /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify code'}</button>
+      </form>
+      <button className="link" onClick={() => { setRecoveryStep('none'); setMessage(''); }}>Back to sign in</button>
+    </section> : recoveryStep === 'email-sent' ? <section className="panel auth">
+      <h2>Check your email</h2>
+      <p className="muted">Open the password reset link in your email. It will return you here to choose a new password.</p>
+      <button className="link" onClick={() => { setRecoveryStep('none'); setMessage(''); }}>Back to sign in</button>
+    </section> : !session ? <section className="panel auth">
       <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
       <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : 'Register or sign in with your email address or phone number.'}</p>
       {!phoneOtpSent && <div className="row">
@@ -173,6 +251,7 @@ export default function App() {
         <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
       </form>}
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
+      {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
       <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
       <nav className="app-nav" aria-label="Main navigation">
