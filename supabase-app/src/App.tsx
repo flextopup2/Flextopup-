@@ -9,7 +9,6 @@ const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currenc
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
@@ -41,25 +40,24 @@ export default function App() {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  async function submitEmailAuth(event: FormEvent) {
+  async function submitPhoneAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+        throw new Error('Enter your phone number in international format, for example +2348012345678.');
+      }
+      if (!/^\d{6}$/.test(password)) {
+        throw new Error('Your password must be exactly 6 digits.');
+      }
       const result = mode === 'register'
-        ? await supabase.auth.signUp({ email, password, options: { data: { display_name: displayName, phone } } })
-        : await supabase.auth.signInWithPassword({ email, password });
+        ? await supabase.auth.signUp({ phone, password, options: { data: { display_name: displayName } } })
+        : await supabase.auth.signInWithPassword({ phone, password });
       if (result.error) throw result.error;
-      if (mode === 'register' && !result.data.session) setMessage('Account created. Check your email to confirm, then sign in.');
+      if (mode === 'register' && !result.data.session) {
+        setPhoneOtpSent(true);
+        setMessage('We sent a verification code by SMS. Enter it below to finish creating your account.');
+      }
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Authentication failed.'); }
-    finally { setBusy(false); }
-  }
-
-  async function sendPhoneCode(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setMessage('');
-    try {
-      const { error } = await supabase.auth.signInWithOtp({ phone });
-      if (error) throw error;
-      setPhoneOtpSent(true); setMessage('Verification code sent by SMS.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not send code.'); }
     finally { setBusy(false); }
   }
 
@@ -96,22 +94,19 @@ export default function App() {
     <header className="top"><div className="brand"><span className="bolt">⚡</span><div><h1>FlexTopUp</h1><p>Wallet & payments</p></div></div>{session && <button className="quiet" onClick={signOut}>Sign out</button>}</header>
     {message && <div className="notice" role="status">{message}</div>}
     {!session ? <section className="panel auth">
-      <h2>{mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
-      <p className="muted">Sign in with email, or receive a one-time code by phone.</p>
-      <form onSubmit={submitEmailAuth} className="stack">
-        {mode === 'register' && <><label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label><label>Phone number<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+234…" autoComplete="tel" /></label></>}
-        <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
-        <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={8} required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+      <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
+      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : 'Use one phone number and a 6-digit password. Each phone number can register one account.'}</p>
+      {phoneOtpSent ? <form onSubmit={verifyPhoneCode} className="stack">
+        <label>6-digit SMS code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} required /></label>
+        <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify and create account'}</button>
+      </form> : <form onSubmit={submitPhoneAuth} className="stack">
+        {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
+        <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+2348012345678" type="tel" autoComplete="tel" required /></label>
+        <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
         <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-      </form>
-      <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>
-      <div className="divider"><span>or phone verification</span></div>
-      <form onSubmit={phoneOtpSent ? verifyPhoneCode : sendPhoneCode} className="stack">
-        <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+234…" type="tel" required /></label>
-        {phoneOtpSent && <label>SMS code<input value={otp} onChange={e => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" required /></label>}
-        <button className="secondary" disabled={busy}>{phoneOtpSent ? 'Verify code' : 'Send SMS code'}</button>
-      </form>
-      <p className="footnote">Phone login requires an SMS provider and phone auth enabled in Supabase.</p>
+      </form>}
+      {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
+      <p className="footnote">New accounts must verify their phone by SMS. A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
       <section className="balance"><div><span className="muted">Available wallet balance</span><strong>{naira(wallet?.balance_kobo ?? 0)}</strong></div><span className="walletIcon">₦</span></section>
       <section className="panel"><h2>Fund your wallet</h2><p className="muted">Secure payment powered by Paystack.</p>
