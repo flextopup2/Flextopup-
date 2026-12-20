@@ -1,0 +1,4 @@
+supabase-app/node_modules/
+supabase-app/dist/
+supabase-app/.env.local
+*.tsbuildinfo
