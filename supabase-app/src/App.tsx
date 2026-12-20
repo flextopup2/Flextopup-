@@ -308,7 +308,7 @@ export default function App() {
           {!session.user.email && <label>Email for Paystack receipt<input type="email" value={checkoutEmail} onChange={e => setCheckoutEmail(e.target.value)} required /></label>}
           <button className="primary" disabled={busy}>{busy ? 'Starting secure checkout…' : 'Continue to Paystack'}</button></form>
       </section>
-      <section className="panel"><div className="row"><div><h2>Recent orders</h2><p className="muted">Payment status updates after webhook confirmation.</p></div><button className="quiet" onClick={() => void refresh()}>Refresh</button></div>
+      <section className="panel"><div className="row"><div><h2>Recent orders</h2></div><button className="quiet" onClick={() => void refresh()}>Refresh</button></div>
         {orders.length === 0 ? <p className="empty">No wallet orders yet.</p> : <div className="orders">{orders.map(order => <article className="order" key={order.id}><div><strong>{naira(order.amount_kobo)}</strong><small>{new Date(order.created_at).toLocaleString()}</small><code>{order.reference}</code></div><span className={`status ${order.status}`}>{order.status}</span></article>)}</div>}
       </section>
       </> : page === 'settings' ? <>
@@ -363,6 +363,5 @@ export default function App() {
         <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
       </nav>
     </>}
-    <footer>Payments are confirmed by Paystack’s signed server-side webhook.</footer>
   </main>;
 }
