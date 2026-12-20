@@ -5,6 +5,12 @@ import { supabase } from './supabaseClient';
 type Order = { id: string; reference: string; amount_kobo: number; status: string; created_at: string };
 type Wallet = { balance_kobo: number };
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
+const toSupabasePhone = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  if (/^0\d{10}$/.test(digits)) return `+234${digits.slice(1)}`;
+  if (/^234\d{10}$/.test(digits)) return `+${digits}`;
+  return null;
+};
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -43,15 +49,14 @@ export default function App() {
   async function submitPhoneAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-        throw new Error('Enter your phone number in international format, for example +2348012345678.');
-      }
+      const normalizedPhone = toSupabasePhone(phone);
+      if (!normalizedPhone) throw new Error('Enter a valid 11-digit Nigerian phone number, for example 08012345678.');
       if (!/^\d{6}$/.test(password)) {
         throw new Error('Your password must be exactly 6 digits.');
       }
       const result = mode === 'register'
-        ? await supabase.auth.signUp({ phone, password, options: { data: { display_name: displayName } } })
-        : await supabase.auth.signInWithPassword({ phone, password });
+        ? await supabase.auth.signUp({ phone: normalizedPhone, password, options: { data: { display_name: displayName } } })
+        : await supabase.auth.signInWithPassword({ phone: normalizedPhone, password });
       if (result.error) throw result.error;
       if (mode === 'register' && !result.data.session) {
         setPhoneOtpSent(true);
@@ -64,7 +69,9 @@ export default function App() {
   async function verifyPhoneCode(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      const { error } = await supabase.auth.verifyOtp({ phone, token: otp, type: 'sms' });
+      const normalizedPhone = toSupabasePhone(phone);
+      if (!normalizedPhone) throw new Error('Enter a valid 11-digit Nigerian phone number.');
+      const { error } = await supabase.auth.verifyOtp({ phone: normalizedPhone, token: otp, type: 'sms' });
       if (error) throw error;
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Code verification failed.'); }
     finally { setBusy(false); }
@@ -101,7 +108,7 @@ export default function App() {
         <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify and create account'}</button>
       </form> : <form onSubmit={submitPhoneAuth} className="stack">
         {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
-        <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+2348012345678" type="tel" autoComplete="tel" required /></label>
+        <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d\s()-]/g, ''))} placeholder="08012345678" type="tel" inputMode="tel" autoComplete="tel" maxLength={14} required /></label>
         <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
         <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
       </form>}

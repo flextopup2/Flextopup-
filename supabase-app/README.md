@@ -17,7 +17,7 @@ The Supabase URL is configured for the supplied project. The publishable key is 
 ## Configure Supabase
 
 1. Run `supabase/migrations/202611230001_wallet_payments.sql` in the Supabase SQL Editor.
-2. In Supabase Authentication settings, enable Phone auth, require phone confirmations, and configure an SMS provider. Phone numbers must use international format, e.g. `+234...`.
+2. In Supabase Authentication settings, enable Phone auth, require phone confirmations, and configure an SMS provider. The app accepts Nigerian local format (e.g. `08012345678`) and converts it to international format for Supabase.
 3. Registration uses a person's phone number as their unique account identifier, their name, and a six-digit numeric password. Supabase prevents a phone number from being registered on multiple Auth accounts. New registrations must confirm the phone by SMS before sign-in.
 4. The six-digit password is intentionally short at the user's request and is less secure than a longer password. Use Supabase's rate limits and abuse protections; a longer password is recommended for real payment accounts.
 5. Deploy the two Edge Functions from this directory using the Supabase CLI (see commands below). Set secrets before deployment:
