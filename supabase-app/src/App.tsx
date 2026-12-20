@@ -254,11 +254,6 @@ export default function App() {
       {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
       <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
     </section> : <>
-      <nav className="app-nav" aria-label="Main navigation">
-        <button className={page === 'home' ? 'active' : ''} onClick={() => { setPage('home'); setMessage(''); }}>Home</button>
-        <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); }}>Settings</button>
-        <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
-      </nav>
       {page === 'home' ? <>
       <section className="balance"><div><span className="muted">Available wallet balance</span><strong>{naira(wallet?.balance_kobo ?? 0)}</strong></div><span className="walletIcon">₦</span></section>
       <section className="panel"><h2>Fund your wallet</h2><p className="muted">Secure payment powered by Paystack.</p>
@@ -301,6 +296,11 @@ export default function App() {
           <p className="footnote">For payment questions, include your Paystack payment reference. Never share your password or verification code with anyone.</p>
         </section>
       </>}
+      <nav className="app-nav" aria-label="Main navigation">
+        <button className={page === 'home' ? 'active' : ''} onClick={() => { setPage('home'); setMessage(''); }}>Home</button>
+        <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); }}>Settings</button>
+        <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
+      </nav>
     </>}
     <footer>Payments are confirmed by Paystack’s signed server-side webhook.</footer>
   </main>;

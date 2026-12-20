@@ -1,4 +1,5 @@
-.app-nav{display:flex;gap:8px;margin:0 0 18px;padding:5px;border:1px solid #e5eaf2;border-radius:14px;background:#fff}
+.shell{padding-bottom:100px}
+.app-nav{position:fixed;z-index:20;left:50%;bottom:12px;width:min(584px,calc(100% - 24px));transform:translateX(-50%);display:flex;gap:8px;margin:0;padding:6px;border:1px solid #e5eaf2;border-radius:16px;background:#fffffff5;box-shadow:0 8px 28px #152b5026;backdrop-filter:blur(12px)}
 .app-nav button{flex:1;border:0;border-radius:10px;padding:11px 8px;background:transparent;color:#52617c;font-weight:650}
 .app-nav button.active{background:#345de0;color:#fff}
 .support-links{display:grid;gap:10px;margin:20px 0}
