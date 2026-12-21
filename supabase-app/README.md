@@ -21,18 +21,15 @@ The Supabase URL is configured for the supplied project. The publishable key is 
 3. Users can register or sign in with an email address or phone number and a six-digit numeric password. Email registration may require confirming the email; phone registration requires SMS confirmation. Supabase enforces uniqueness for each email address and each phone number, but does not automatically link an individual's separate email and phone accounts.
 4. The six-digit password is intentionally short at the user's request and is less secure than a longer password. Use Supabase's rate limits and abuse protections; a longer password is recommended for real payment accounts.
 5. To enable passkey (fingerprint/face/PIN) sign-in, open **Authentication → Passkeys** in the Supabase Dashboard and enable it. Set the relying party display name to `FlexTopUp`, relying party ID to `flextopup2.github.io`, and allowed origin to `https://flextopup2.github.io`. The app uses Supabase JS passkey support; passkeys require a supported browser and HTTPS. A user's device determines whether it prompts for fingerprint, face recognition, PIN, or a security key. Passkey support in Supabase JS is currently experimental.
-6. Deploy the two Edge Functions from this directory using the Supabase CLI (see commands below). Set secrets before deployment:
+6. Deploy both Edge Functions automatically with `.github/workflows/deploy-supabase-functions.yml`. Add these two GitHub repository secrets under **Settings → Secrets and variables → Actions**:
+   - `SUPABASE_ACCESS_TOKEN`: a Supabase personal access token authorized to deploy functions.
+   - `SUPABASE_PROJECT_ID`: the project reference, `wdcfwrjqlhkhnolinpjr`.
 
-```sh
-supabase secrets set PAYSTACK_SECRET_KEY=YOUR_PAYSTACK_SECRET
-supabase functions deploy create-paystack-checkout --no-verify-jwt=false
-supabase functions deploy paystack-webhook --no-verify-jwt
-```
+   The workflow deploys from `supabase-app`, preserving `_shared/cors.ts` and all function source files. It keeps JWT verification enabled for `create-paystack-checkout` and disables it only for `paystack-webhook`, which validates Paystack's signature itself.
+7. In Supabase **Edge Function secrets**, set `PAYSTACK_SECRET_KEY`. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; do not add or expose those built-in values in GitHub or browser code. Both functions require these runtime variables.
+8. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
 
 The checkout function verifies the caller's Supabase access token itself. The webhook intentionally does not use Supabase JWT verification; it validates Paystack's `x-paystack-signature` HMAC-SHA512 against the raw request body instead.
-
-7. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
-8. Configure secrets in Supabase Edge Functions; Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Never add the service-role key to the frontend.
 
 The app calls `create-paystack-checkout` through the configured Supabase client; that function URL is built from the project URL and the client sends the publishable key. It creates the pending order server-side and initializes Paystack Checkout. The browser must not call `paystack-webhook`: Paystack sends that function a server-to-server request signed with `x-paystack-signature`, and the function validates the signature using the server-only Paystack secret. Configure Paystack's webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`. Wallet credits and successful transactions are created only after the signed `charge.success` webhook. A database function uses row locking and unique constraints so retries cannot credit the same order twice. Authenticated users can only read their own profile, wallet, orders, and transactions; the browser has no write policy for payment records or wallet balances.
 
