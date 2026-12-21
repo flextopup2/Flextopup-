@@ -55,9 +55,11 @@ function isProviderSuccess(payload: Record<string, unknown>): boolean {
     || payload.success === true;
 }
 
-async function fetchNetworkPlans(network: string) {
+async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey: string) {
   const networkCode = NETWORK_CODES[network];
   const url = new URL(`${CLUBKONNECT_BASE_URL}/DataBundleBundles.asp`);
+  url.searchParams.set('UserID', clubUserId);
+  url.searchParams.set('APIKey', clubApiKey);
   url.searchParams.set('MobileNetwork', networkCode);
 
   const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
@@ -132,7 +134,7 @@ Deno.serve(async (req: Request) => {
       const plansByNetwork: Record<string, unknown[]> = {};
       for (const network of networks) {
         try {
-          const livePlans = await fetchNetworkPlans(network);
+          const livePlans = await fetchNetworkPlans(network, clubUserId, clubApiKey);
           plansByNetwork[network] = livePlans.map(({ network: planNetwork, planCode, name, sellingPriceKobo }) => ({
             network: planNetwork,
             planCode,
@@ -158,7 +160,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Choose a valid network and plan, and enter a valid phone number.' }, 400);
     }
 
-    const livePlans = await fetchNetworkPlans(network);
+    const livePlans = await fetchNetworkPlans(network, clubUserId, clubApiKey);
     const selectedPlan = livePlans.find((plan) => plan.planCode === planCode);
     if (!selectedPlan) return jsonResponse({ error: 'This plan is no longer available. Refresh and choose it again.' }, 409);
 
