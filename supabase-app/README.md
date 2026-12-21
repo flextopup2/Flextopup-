@@ -17,6 +17,7 @@ The Supabase URL is configured for the supplied project. The publishable key is 
 ## Configure Supabase
 
 1. Run `supabase/migrations/202611230001_wallet_payments.sql` in the Supabase SQL Editor.
+   If checkout reports a service-role permission error, also run `supabase/migrations/20261221062000_grant_checkout_service_role.sql` in the SQL Editor.
 2. In Supabase Authentication settings, enable Email and Phone auth. Configure email confirmation as desired; for phone accounts, require confirmation and configure an SMS provider. The app accepts Nigerian local phone format (e.g. `08012345678`) and converts it for Supabase.
 3. Users can register or sign in with an email address or phone number and a six-digit numeric password. Email registration may require confirming the email; phone registration requires SMS confirmation. Supabase enforces uniqueness for each email address and each phone number, but does not automatically link an individual's separate email and phone accounts.
 4. The six-digit password is intentionally short at the user's request and is less secure than a longer password. Use Supabase's rate limits and abuse protections; a longer password is recommended for real payment accounts.
