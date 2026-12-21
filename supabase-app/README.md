@@ -27,7 +27,7 @@ The Supabase URL is configured for the supplied project. The publishable key is 
    - `SUPABASE_PROJECT_ID`: the project reference, `wdcfwrjqlhkhnolinpjr`.
 
    The workflow deploys from `supabase-app`, preserving `_shared/cors.ts` and all function source files. It keeps JWT verification enabled for `create-paystack-checkout` and disables it only for `paystack-webhook`, which validates Paystack's signature itself.
-7. In Supabase **Edge Function secrets**, set `PAYSTACK_SECRET_KEY`. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; do not add or expose those built-in values in GitHub or browser code. Both functions require these runtime variables.
+7. In Supabase **Edge Function secrets**, set `PAYSTACK_SECRET_KEY`. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABASE_SECRET_KEYS`; the functions use each key dictionary's `default` key. The legacy `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are deprecated and are no longer used. Do not copy secret keys into GitHub or browser code.
 8. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
 
 The checkout function verifies the caller's Supabase access token itself. The webhook intentionally does not use Supabase JWT verification; it validates Paystack's `x-paystack-signature` HMAC-SHA512 against the raw request body instead.

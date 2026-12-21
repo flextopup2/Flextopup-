@@ -1,18 +1,19 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { getDefaultSupabaseKey } from '../_shared/supabaseKeys.ts';
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return Response.json({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders });
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const publishableKey = getDefaultSupabaseKey('SUPABASE_PUBLISHABLE_KEYS');
+  const serviceKey = getDefaultSupabaseKey('SUPABASE_SECRET_KEYS');
   const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY');
   const authorization = req.headers.get('Authorization');
-  if (!supabaseUrl || !anonKey || !serviceKey || !paystackSecret) {
+  if (!supabaseUrl || !publishableKey || !serviceKey || !paystackSecret) {
     console.error('create-paystack-checkout: required Edge Function configuration is missing');
-    return Response.json({ error: 'Checkout is not configured. Please contact customer service.' }, { status: 500, headers: corsHeaders });
+    return Response.json({ error: 'Checkout is not configured. Check Supabase API keys and Paystack function secrets, then contact customer service.' }, { status: 500, headers: corsHeaders });
   }
   if (!authorization) {
     return Response.json({ error: 'Your session has expired. Sign in again and retry.' }, { status: 401, headers: corsHeaders });
@@ -20,7 +21,7 @@ Deno.serve(async (req: Request) => {
 
   let stage = 'authentication';
   try {
-    const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
+    const userClient = createClient(supabaseUrl, publishableKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: { user }, error: authError } = await userClient.auth.getUser();
     if (authError || !user) return Response.json({ error: 'Sign in is required.' }, { status: 401, headers: corsHeaders });
 

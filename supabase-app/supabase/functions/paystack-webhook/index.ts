@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { getDefaultSupabaseKey } from '../_shared/supabaseKeys.ts';
 
 function equalBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false;
@@ -21,7 +22,7 @@ Deno.serve(async (req: Request) => {
   try {
     const secret = Deno.env.get('PAYSTACK_SECRET_KEY');
     const url = Deno.env.get('SUPABASE_URL');
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const serviceKey = getDefaultSupabaseKey('SUPABASE_SECRET_KEYS');
     if (!secret || !url || !serviceKey) return jsonResponse({ error: 'Webhook configuration is missing.' }, 500);
 
     const rawBody = await req.arrayBuffer();
