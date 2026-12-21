@@ -42,7 +42,16 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
     stage = 'order';
     const { error: insertError } = await admin.from('orders').insert({ user_id: user.id, reference, amount_kobo: amountKobo, currency: 'NGN', status: 'pending' });
-    if (insertError) throw insertError;
+    if (insertError) {
+      console.error('create-paystack-checkout: order insert failed', insertError);
+      if (insertError.code === 'PGRST205' || insertError.code === '42P01' || insertError.code === 'PGRST204') {
+        return Response.json({ error: 'The orders database table is missing or outdated. Apply the Supabase wallet-payments migration, then try again.', code: insertError.code }, { status: 500, headers: corsHeaders });
+      }
+      if (insertError.code === '42501') {
+        return Response.json({ error: 'Supabase denied permission to create the order. Check that the Edge Function service-role key is configured correctly.', code: insertError.code }, { status: 500, headers: corsHeaders });
+      }
+      return Response.json({ error: `Supabase rejected the order insert. Contact customer service with database code ${insertError.code || 'UNKNOWN'}.`, code: insertError.code || 'UNKNOWN' }, { status: 500, headers: corsHeaders });
+    }
 
     stage = 'paystack';
     const payment = await fetch('https://api.paystack.co/transaction/initialize', {
