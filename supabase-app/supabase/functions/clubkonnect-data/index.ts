@@ -76,4 +76,30 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE
+const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || getDefaultSupabaseKey();
+    const clubUserId = Deno.env.get("CLUBKONNECT_USERID");
+    const clubApiKey = Deno.env.get("CLUBKONNECT_APIKEY");
+
+    if (!supabaseUrl || !supabaseKey) {
+      return new Response(JSON.stringify({ error: "Supabase env missing" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if (!clubUserId || !clubApiKey) {
+      return new Response(JSON.stringify({ error: "ClubKonnect credentials missing" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const networks = Array.isArray(body.networks) && body.networks.length > 0 ? body.networks : ["MTN", "GLO", "AIRTEL", "9MOBILE"];
+
+    const results = await Promise.all(
+      networks.map((network: string) => fetchNetworkPlans(network, clubUserId, clubApiKey))
+    );
+
+    const data: Record<string, unknown> = {};
+    for (const r of results) data[r.network] = r.plans;
+
+    return new Response(JSON.stringify({ success: true, data }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  } catch (e) {
+    console.error(e);
+    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
+});
