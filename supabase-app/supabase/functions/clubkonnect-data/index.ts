@@ -66,11 +66,18 @@ async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey
         if (wanted && netName !== wanted && netId !== wantedId) continue;
         const products = g?.PRODUCT || g?.products || [];
         for (const p of products) {
+          const amountNaira = Number(p?.PRODUCT_AMOUNT ?? p?.PRODUCT_PRICE ?? p?.amount ?? 0);
           plans.push({
             ...p,
+            network: netName,
             MOBILE_NETWORK: netName,
             NETWORK_ID: netId,
             NETWORK: netName,
+            planCode: String(p?.PRODUCT_ID ?? p?.planCode ?? p?.id ?? ""),
+            name: String(p?.PRODUCT_NAME ?? p?.name ?? ""),
+            sellingPriceKobo: Math.round(amountNaira * 100),
+            priceKobo: Math.round(amountNaira * 100),
+            amountKobo: Math.round(amountNaira * 100),
           });
         }
       }
