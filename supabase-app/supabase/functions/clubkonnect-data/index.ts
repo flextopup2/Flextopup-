@@ -9,6 +9,9 @@ const corsHeaders = {
 
 const NEW_BASE_URL = "https://api.nellobytesystems.com/v1";
 
+// YOUR PROFIT - change this number anytime you want
+const MARKUP_NAIRA = 50;
+
 const ID_TO_NETWORK: Record<string, string> = {
   "1": "MTN",
   "2": "GLO",
@@ -33,7 +36,7 @@ function getDefaultSupabaseKey(): string {
   );
 }
 
-async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey: string) {
+async function fetchAllPlans(clubUserId: string, clubApiKey: string) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
@@ -55,19 +58,18 @@ async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey
       throw new Error(`ClubKonnect returned non-JSON: ${text.slice(0, 500)}`);
     }
     const mobile = data?.MOBILE_NETWORK || data?.mobile_network || {};
-    const wanted = network ? network.toUpperCase() : "";
-    const wantedId = NETWORK_TO_ID[wanted] || "";
-    const plans: any[] = [];
+    const grouped: Record<string, any[]> = {};
     for (const [key, groups] of Object.entries<any>(mobile)) {
       const arr = Array.isArray(groups) ? groups : [groups];
       for (const g of arr) {
         const netId = String(g?.NETWORK_ID ?? g?.network_id ?? key);
         const netName = ID_TO_NETWORK[netId] || ID_TO_NETWORK[key] || key;
-        if (wanted && netName !== wanted && netId !== wantedId) continue;
+        if (!grouped[netName]) grouped[netName] = [];
         const products = g?.PRODUCT || g?.products || [];
         for (const p of products) {
           const amountNaira = Number(p?.PRODUCT_AMOUNT ?? p?.PRODUCT_PRICE ?? p?.amount ?? 0);
-          plans.push({
+          const sellingNaira = amountNaira + MARKUP_NAIRA;
+          grouped[netName].push({
             ...p,
             network: netName,
             MOBILE_NETWORK: netName,
@@ -75,14 +77,15 @@ async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey
             NETWORK: netName,
             planCode: String(p?.PRODUCT_ID ?? p?.planCode ?? p?.id ?? ""),
             name: String(p?.PRODUCT_NAME ?? p?.name ?? ""),
-            sellingPriceKobo: Math.round(amountNaira * 100),
-            priceKobo: Math.round(amountNaira * 100),
-            amountKobo: Math.round(amountNaira * 100),
+            sellingPriceKobo: Math.round(sellingNaira * 100),
+            priceKobo: Math.round(sellingNaira * 100),
+            amountKobo: Math.round(sellingNaira * 100),
+            basePriceKobo: Math.round(amountNaira * 100),
           });
         }
       }
     }
-    return { network, plans };
+    return grouped;
   } finally {
     clearTimeout(timeout);
   }
@@ -100,20 +103,8 @@ Deno.serve(async (req: Request) => {
     if (!clubUserId || !clubApiKey) {
       throw new Error("Missing ClubKonnect credentials in Supabase secrets");
     }
-    let network = "";
-    try {
-      const url = new URL(req.url);
-      network = url.searchParams.get("network") || url.searchParams.get("Network") || "";
-    } catch {}
-    if (!network && req.method === "POST") {
-      try {
-        const body: any = await req.json();
-        network = body?.network || body?.Network || body?.mobileNetwork || "";
-      } catch {}
-    }
-    if (!network) network = "MTN";
-    const result = await fetchNetworkPlans(network, clubUserId, clubApiKey);
-    return new Response(JSON.stringify({ success: true, network: result.network, plans: { [result.network]: result.plans } }), {
+    const grouped = await fetchAllPlans(clubUserId, clubApiKey);
+    return new Response(JSON.stringify({ success: true, plans: grouped }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
