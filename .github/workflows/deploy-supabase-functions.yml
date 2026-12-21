@@ -36,3 +36,9 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy paystack-webhook --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --use-api --no-verify-jwt --yes
+
+      - name: Deploy ClubKonnect data purchase function
+        working-directory: supabase-app
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy clubkonnect-data --project-ref "${{ secrets.SUPABASE_PROJECT_ID }}" --use-api --yes

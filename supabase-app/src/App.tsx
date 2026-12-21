@@ -6,7 +6,8 @@ import './pages.css';
 type Order = { id: string; reference: string; amount_kobo: number; status: string; created_at: string };
 type Wallet = { balance_kobo: number };
 type UserPasskey = { id: string; friendly_name?: string; created_at: string; last_used_at?: string };
-type AppPage = 'home' | 'settings' | 'support';
+type AppPage = 'home' | 'data' | 'settings' | 'support';
+type DataPlan = { network: string; planCode: string; name: string; sellingPriceKobo: number };
 type RecoveryStep = 'none' | 'email-sent' | 'phone-code' | 'new-password';
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
 async function getErrorMessage(error: unknown, fallback: string) {
@@ -46,6 +47,11 @@ export default function App() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passkeys, setPasskeys] = useState<UserPasskey[]>([]);
+  const [dataNetwork, setDataNetwork] = useState('MTN');
+  const [dataPlans, setDataPlans] = useState<DataPlan[]>([]);
+  const [dataPlanCode, setDataPlanCode] = useState('');
+  const [dataPhone, setDataPhone] = useState('');
+  const [dataLoading, setDataLoading] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
@@ -183,6 +189,49 @@ export default function App() {
     } catch (error) { setMessage(await getErrorMessage(error, 'Could not start checkout.')); setBusy(false); }
   }
 
+  async function loadDataPlans(network: string) {
+    setDataLoading(true);
+    setDataPlans([]);
+    setDataPlanCode('');
+    setMessage('');
+    try {
+      const { data, error } = await supabase.functions.invoke('clubkonnect-data', {
+        body: { action: 'plans', network },
+      });
+      if (error) throw error;
+      const plans = data?.plans?.[network];
+      if (!Array.isArray(plans)) throw new Error('ClubKonnect plans were not returned.');
+      setDataPlans(plans);
+    } catch (error) {
+      setMessage(await getErrorMessage(error, 'Could not load data plans.'));
+    } finally {
+      setDataLoading(false);
+    }
+  }
+
+  async function buyData(event: FormEvent) {
+    event.preventDefault();
+    if (!dataPlanCode) {
+      setMessage('Choose a data plan first.');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      const { data, error } = await supabase.functions.invoke('clubkonnect-data', {
+        body: { action: 'buy', network: dataNetwork, planCode: dataPlanCode, phone: dataPhone },
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error('The data purchase did not complete.');
+      await refresh();
+      setMessage(`Data purchase successful: ${data.planName}.`);
+    } catch (error) {
+      setMessage(await getErrorMessage(error, 'Could not buy data.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() { await supabase.auth.signOut(); setWallet(null); setOrders([]); }
 
   function passkeyAvailable() {
@@ -318,6 +367,40 @@ export default function App() {
       <section className="panel"><div className="row"><div><h2>Recent orders</h2></div><button className="quiet" onClick={() => void refresh()}>Refresh</button></div>
         {orders.length === 0 ? <p className="empty">No wallet orders yet.</p> : <div className="orders">{orders.map(order => <article className="order" key={order.id}><div><strong>{naira(order.amount_kobo)}</strong><small>{new Date(order.created_at).toLocaleString()}</small><code>{order.reference}</code></div><span className={`status ${order.status}`}>{order.status}</span></article>)}</div>}
       </section>
+      </> : page === 'data' ? <>
+        <section className="panel">
+          <h2>Buy data</h2>
+          <p className="muted">Choose a network and plan. The price shown is the exact wallet debit.</p>
+          <form className="stack" onSubmit={buyData}>
+            <label>Network
+              <select value={dataNetwork} onChange={e => { const network = e.target.value; setDataNetwork(network); void loadDataPlans(network); }} disabled={dataLoading}>
+                <option value="MTN">MTN</option>
+                <option value="GLO">GLO</option>
+                <option value="9MOBILE">9Mobile</option>
+                <option value="AIRTEL">Airtel</option>
+              </select>
+            </label>
+            <div className="row">
+              <button type="button" className="secondary" onClick={() => void loadDataPlans(dataNetwork)} disabled={dataLoading || busy}>
+                {dataLoading ? 'Loading plans…' : 'Refresh plans'}
+              </button>
+            </div>
+            <label>Plan
+              <select value={dataPlanCode} onChange={e => setDataPlanCode(e.target.value)} disabled={dataLoading || dataPlans.length === 0}>
+                <option value="">Choose a data plan</option>
+                {dataPlans.map(plan => <option key={`${plan.network}-${plan.planCode}`} value={plan.planCode}>
+                  {plan.name} — {naira(plan.sellingPriceKobo)}
+                </option>)}
+              </select>
+            </label>
+            <label>Phone number
+              <input value={dataPhone} onChange={e => setDataPhone(e.target.value)} placeholder="08012345678" type="tel" inputMode="tel" required />
+            </label>
+            <button className="primary" disabled={busy || dataLoading || !dataPlanCode}>
+              {busy ? 'Processing purchase…' : 'Buy data'}
+            </button>
+          </form>
+        </section>
       </> : page === 'settings' ? <>
         <section className="panel">
           <h2>Account settings</h2>
@@ -366,6 +449,7 @@ export default function App() {
       </>}
       <nav className="app-nav" aria-label="Main navigation">
         <button className={page === 'home' ? 'active' : ''} onClick={() => { setPage('home'); setMessage(''); }}>Home</button>
+        <button className={page === 'data' ? 'active' : ''} onClick={() => { setPage('data'); setMessage(''); if (dataPlans.length === 0) void loadDataPlans(dataNetwork); }}>Buy data</button>
         <button className={page === 'settings' ? 'active' : ''} onClick={() => { setPage('settings'); setMessage(''); void refreshPasskeys().catch(error => setMessage(error instanceof Error ? error.message : 'Could not load passkeys.')); }}>Settings</button>
         <button className={page === 'support' ? 'active' : ''} onClick={() => { setPage('support'); setMessage(''); }}>Customer service</button>
       </nav>

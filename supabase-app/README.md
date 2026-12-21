@@ -30,6 +30,9 @@ The Supabase URL is configured for the supplied project. The publishable key is 
 7. In Supabase **Edge Function secrets**, set `PAYSTACK_SECRET_KEY`. Supabase automatically provides `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABASE_SECRET_KEYS`; the functions use each key dictionary's `default` key. The legacy `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are deprecated and are no longer used. Do not copy secret keys into GitHub or browser code.
 8. In Paystack dashboard, configure the webhook URL as `https://wdcfwrjqlhkhnolinpjr.supabase.co/functions/v1/paystack-webhook`.
 
+9. Run `supabase/migrations/20261221100000_clubkonnect_data_orders.sql` in the Supabase SQL Editor for atomic wallet debit/refund data-purchase functions.
+10. In Supabase **Edge Function secrets**, set `CLUBKONNECT_USERID` and `CLUBKONNECT_APIKEY`. The `clubkonnect-data` function uses these secrets only on the server.
+
 The checkout function verifies the caller's Supabase access token itself. The webhook intentionally does not use Supabase JWT verification; it validates Paystack's `x-paystack-signature` HMAC-SHA512 against the raw request body instead.
 
 Checkout failures are logged with a processing stage in the Supabase Edge Function logs. Missing/outdated order schema and permission errors are reported with actionable messages and database codes; other order and Paystack failures return safe guidance without exposing internal database or provider details.

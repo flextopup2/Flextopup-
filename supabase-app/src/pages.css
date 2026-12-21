@@ -13,4 +13,6 @@
 .passkey-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #edf0f5}
 .passkey-item strong,.passkey-item small{display:block}
 .passkey-item small{margin-top:4px;color:#8994a7;font-size:12px}
+.stack select{width:100%;border:1px solid #d7dfeb;border-radius:11px;padding:13px 14px;outline:none;background:#fff;color:#18233b}
+.stack select:focus{border-color:#4169e1;box-shadow:0 0 0 3px #4169e11c}
 @media(max-width:420px){.app-nav{gap:4px}.app-nav button{font-size:12px;padding:10px 5px}.support-link{align-items:flex-start;flex-direction:column;gap:5px}.support-link span{text-align:left}}
