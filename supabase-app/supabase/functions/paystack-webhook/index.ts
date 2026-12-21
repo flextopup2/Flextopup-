@@ -37,15 +37,20 @@ Deno.serve(async (req: Request) => {
     const event = JSON.parse(new TextDecoder().decode(rawBody));
     if (event?.event !== 'charge.success') return jsonResponse({ received: true });
     const data = event.data;
-    if (!data?.reference || data.status !== 'success' || data.currency !== 'NGN' || !Number.isSafeInteger(data.amount)) {
+    if (typeof data?.reference !== 'string' || data.status !== 'success' || data.currency !== 'NGN' || !Number.isSafeInteger(data.amount)) {
       return jsonResponse({ error: 'Payment data is invalid.' }, 400);
     }
     const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-    const { data: order, error: lookupError } = await admin.from('orders').select('amount_kobo,status').eq('reference', data.reference).maybeSingle();
+    const references = [...new Set([data.reference, data.metadata?.order_reference].filter((reference): reference is string => typeof reference === 'string' && reference.length > 0))];
+    const { data: orders, error: lookupError } = await admin.from('orders').select('reference,amount_kobo,status').in('reference', references);
     if (lookupError) throw lookupError;
-    if (!order) return jsonResponse({ error: 'Order not found.' }, 404);
-    if (order.amount_kobo !== data.amount || order.status === 'failed') return jsonResponse({ error: 'Payment does not match pending order.' }, 400);
-    const { data: finalized, error } = await admin.rpc('finalize_paystack_order', { p_reference: data.reference });
+    if (!orders?.length) return jsonResponse({ error: 'Order not found.' }, 404);
+    if (orders.length !== 1) return jsonResponse({ error: 'Payment references do not identify one order.' }, 400);
+    const order = orders[0];
+    if (!Number.isSafeInteger(order.amount_kobo) || data.amount < order.amount_kobo || order.status === 'failed') {
+      return jsonResponse({ error: 'Payment does not match pending order.' }, 400);
+    }
+    const { data: finalized, error } = await admin.rpc('finalize_paystack_order', { p_reference: order.reference });
     if (error) throw error;
     if (!finalized) return jsonResponse({ error: 'Order could not be finalized.' }, 409);
     return jsonResponse({ received: true });
