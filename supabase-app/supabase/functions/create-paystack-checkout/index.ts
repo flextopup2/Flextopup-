@@ -18,11 +18,13 @@ Deno.serve(async (req: Request) => {
     return Response.json({ error: 'Your session has expired. Sign in again and retry.' }, { status: 401, headers: corsHeaders });
   }
 
+  let stage = 'authentication';
   try {
     const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: { user }, error: authError } = await userClient.auth.getUser();
     if (authError || !user) return Response.json({ error: 'Sign in is required.' }, { status: 401, headers: corsHeaders });
 
+    stage = 'request';
     let body: { amountKobo?: unknown; email?: unknown };
     try {
       body = await req.json();
@@ -38,9 +40,11 @@ Deno.serve(async (req: Request) => {
 
     const reference = `ft_${crypto.randomUUID().replaceAll('-', '')}`;
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+    stage = 'order';
     const { error: insertError } = await admin.from('orders').insert({ user_id: user.id, reference, amount_kobo: amountKobo, currency: 'NGN', status: 'pending' });
     if (insertError) throw insertError;
 
+    stage = 'paystack';
     const payment = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${paystackSecret}`, 'Content-Type': 'application/json' },
@@ -56,7 +60,12 @@ Deno.serve(async (req: Request) => {
     }
     return Response.json({ authorizationUrl, reference }, { headers: corsHeaders });
   } catch (error) {
-    console.error('create-paystack-checkout:', error);
-    return Response.json({ error: 'Checkout could not be created. Please try again or contact customer service.' }, { status: 500, headers: corsHeaders });
+    console.error('create-paystack-checkout:', { stage, error });
+    const response = stage === 'order'
+      ? { error: 'Could not save your pending order. Check that the Supabase database migration is applied, then contact customer service.', code: 'ORDER_CREATE_FAILED' }
+      : stage === 'paystack'
+        ? { error: 'Could not connect to Paystack. Check your Paystack function secret and try again.', code: 'PAYSTACK_CONNECTION_FAILED' }
+        : { error: 'Checkout failed while processing your request. Contact customer service with code CHECKOUT_INTERNAL_ERROR.', code: 'CHECKOUT_INTERNAL_ERROR' };
+    return Response.json(response, { status: 500, headers: corsHeaders });
   }
 });
