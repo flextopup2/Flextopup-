@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
     }
     if (!network) network = "MTN";
     const result = await fetchNetworkPlans(network, clubUserId, clubApiKey);
-    return new Response(JSON.stringify({ success: true, ...result }), {
+    return new Response(JSON.stringify({ success: true, network: result.network, plans: { [result.network]: result.plans } }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e: any) {
