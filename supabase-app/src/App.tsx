@@ -9,6 +9,13 @@ type UserPasskey = { id: string; friendly_name?: string; created_at: string; las
 type AppPage = 'home' | 'settings' | 'support';
 type RecoveryStep = 'none' | 'email-sent' | 'phone-code' | 'new-password';
 const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(kobo / 100);
+async function getErrorMessage(error: unknown, fallback: string) {
+  if (typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response) {
+    const body = await error.context.clone().json().catch(() => null) as { error?: unknown } | null;
+    if (typeof body?.error === 'string') return body.error;
+  }
+  return error instanceof Error ? error.message : fallback;
+}
 const toSupabasePhone = (value: string) => {
   const digits = value.replace(/\D/g, '');
   if (/^0\d{10}$/.test(digits)) return `+234${digits.slice(1)}`;
@@ -173,7 +180,7 @@ export default function App() {
       if (error) throw error;
       if (!data?.authorizationUrl) throw new Error('Checkout URL was not returned.');
       window.location.assign(data.authorizationUrl);
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not start checkout.'); setBusy(false); }
+    } catch (error) { setMessage(await getErrorMessage(error, 'Could not start checkout.')); setBusy(false); }
   }
 
   async function signOut() { await supabase.auth.signOut(); setWallet(null); setOrders([]); }
