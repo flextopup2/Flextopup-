@@ -9,11 +9,20 @@ const corsHeaders = {
 
 const NEW_BASE_URL = "https://api.nellobytesystems.com/v1";
 
-const NETWORK_CODES: Record<string, string> = {
-  MTN: "01",
-  GLO: "02",
-  AIRTEL: "03",
-  "9MOBILE": "04",
+const ID_TO_NETWORK: Record<string, string> = {
+  "1": "MTN",
+  "2": "GLO",
+  "3": "AIRTEL",
+  "4": "9MOBILE",
+  "5": "SMILE",
+  "6": "SPECTRANET",
+};
+
+const NETWORK_TO_ID: Record<string, string> = {
+  MTN: "1",
+  GLO: "2",
+  AIRTEL: "3",
+  "9MOBILE": "4",
 };
 
 function getDefaultSupabaseKey(): string {
@@ -27,7 +36,6 @@ function getDefaultSupabaseKey(): string {
 async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey: string) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
-
   try {
     const response = await fetch(`${NEW_BASE_URL}/databundle/plans`, {
       method: "GET",
@@ -38,43 +46,35 @@ async function fetchNetworkPlans(network: string, clubUserId: string, clubApiKey
       },
       signal: controller.signal,
     });
-
     const text = await response.text();
-
     if (!response.ok) {
       throw new Error(`ClubKonnect upstream error: ${response.status} ${text.slice(0, 500)}`);
     }
-
     let data: any;
-    try {
-      data = JSON.parse(text);
-    } catch {
+    try { data = JSON.parse(text); } catch {
       throw new Error(`ClubKonnect returned non-JSON: ${text.slice(0, 500)}`);
     }
-
     const mobile = data?.MOBILE_NETWORK || data?.mobile_network || {};
     const wanted = network ? network.toUpperCase() : "";
+    const wantedId = NETWORK_TO_ID[wanted] || "";
     const plans: any[] = [];
-
-    for (const [netName, groups] of Object.entries<any>(mobile)) {
-      if (wanted && netName.toUpperCase() !== wanted && netName.toUpperCase() !== wanted.replace("9MOBILE", "9MOBILE")) {
-        // allow MTN/AIRTEL/GLO/9MOBILE matching, also handle "ETISALAT"
-        if (!(wanted === "9MOBILE" && netName.toUpperCase().includes("9MOBILE"))) continue;
-      }
+    for (const [key, groups] of Object.entries<any>(mobile)) {
       const arr = Array.isArray(groups) ? groups : [groups];
       for (const g of arr) {
+        const netId = String(g?.NETWORK_ID ?? g?.network_id ?? key);
+        const netName = ID_TO_NETWORK[netId] || ID_TO_NETWORK[key] || key;
+        if (wanted && netName !== wanted && netId !== wantedId) continue;
         const products = g?.PRODUCT || g?.products || [];
         for (const p of products) {
           plans.push({
             ...p,
             MOBILE_NETWORK: netName,
-            NETWORK_ID: g?.NETWORK_ID ?? g?.network_id ?? NETWORK_CODES[netName.toUpperCase()] ?? "",
+            NETWORK_ID: netId,
             NETWORK: netName,
           });
         }
       }
     }
-
     return { network, plans };
   } finally {
     clearTimeout(timeout);
@@ -85,17 +85,14 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
-
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || getDefaultSupabaseKey();
     const clubUserId = Deno.env.get("CLUBKONNECT_USERID");
     const clubApiKey = Deno.env.get("CLUBKONNECT_APIKEY");
-
     if (!clubUserId || !clubApiKey) {
       throw new Error("Missing ClubKonnect credentials in Supabase secrets");
     }
-
     let network = "";
     try {
       const url = new URL(req.url);
@@ -108,9 +105,7 @@ Deno.serve(async (req: Request) => {
       } catch {}
     }
     if (!network) network = "MTN";
-
     const result = await fetchNetworkPlans(network, clubUserId, clubApiKey);
-
     return new Response(JSON.stringify({ success: true, ...result }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
