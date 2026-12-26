@@ -1,0 +1,15 @@
+{
+  "name": "flextopup-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "supabase-app"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=flextopup-supabase-web",
+    "build": "npm run build --workspace=flextopup-supabase-web",
+    "preview": "npm run preview --workspace=flextopup-supabase-web",
+    "lint": "npm run lint --workspace=flextopup-supabase-web"
+  }
+}
