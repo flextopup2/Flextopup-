@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabaseClient';
+import { OfflineIndicator, PWAInstallButton } from './PWAInstallButton';
 import './pages.css';
 
 type Order = {
@@ -1338,6 +1339,7 @@ export default function App() {
         </button>
       )}
     </header>
+    <OfflineIndicator />
     {session && toastOrder && (() => {
       const info = describeOrderNotification(toastOrder);
       return <div className="notif-toast" role="status" aria-live="polite">
@@ -1429,6 +1431,7 @@ export default function App() {
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
       {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
       <p className="footnote">{mode === 'login' ? 'New to fingerprint sign-in? Sign in once, then add your fingerprint in Settings. ' : ''}You will be signed out automatically when you close the app.</p>
+      <PWAInstallButton variant="compact" />
     </section> : <>
       {showNotifications ? (
         <section className="panel" aria-label="Notifications">
@@ -1584,6 +1587,7 @@ export default function App() {
         <button type="button" className="secondary" onClick={() => { setPage('transfer'); setMessage(''); }}>↗ Transfer to user</button>
         <button type="button" className="secondary" onClick={() => { setPage('bills'); setMessage(''); }}>⚡ Pay NEPA bill</button>
       </div>
+      <PWAInstallButton variant="compact" />
       <section className="panel"><h2>Fund your wallet</h2><p className="muted">Secure payment powered by Paystack.</p>
         <form className="stack" onSubmit={fundWallet}><label>Amount (₦)<input type="number" min="100" max="50000" step="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 1000" required /></label>
           {!session.user.email && <label>Email for Paystack receipt<input type="email" value={checkoutEmail} onChange={e => setCheckoutEmail(e.target.value)} required /></label>}
@@ -1840,6 +1844,16 @@ export default function App() {
             <label>Confirm new password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
             <button className="primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
           </form>
+        </section>
+        <section className="panel">
+          <h2>Install app on phone</h2>
+          <p className="muted">Keep FlexTopUp on your home screen for faster access.</p>
+          <PWAInstallButton variant="card" showFallback />
+        </section>
+        <section className="panel">
+          <h2>Install app on phone</h2>
+          <p className="muted">Keep FlexTopUp on your home screen for faster access.</p>
+          <PWAInstallButton variant="card" showFallback />
         </section>
         <section className="panel">
           <h2>Sign out</h2>

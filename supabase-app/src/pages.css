@@ -67,4 +67,25 @@
 .fingerprint-login:hover:not(:disabled){background:#1b3266}
 .fingerprint-login:disabled{opacity:.55;cursor:not-allowed}
 .fingerprint-wrap .divider{margin:18px 0 12px}
+.offline-banner{display:grid;gap:2px;margin:0 0 14px;padding:11px 14px;border:1px solid #f0c975;border-radius:12px;background:#fff8e6;color:#7a4f00;font-size:13px}
+.offline-banner strong{font-size:14px}
+.pwa-card{display:grid;gap:12px;margin-top:14px;padding:14px;border:1px solid #dce4f3;border-radius:14px;background:#f8faff}
+.pwa-card-main{display:flex;align-items:center;gap:12px}
+.pwa-card-icon{width:44px;height:44px;border-radius:12px;flex-shrink:0;box-shadow:0 4px 12px #13244b24}
+.pwa-card-copy{min-width:0}
+.pwa-card-copy strong,.pwa-card-copy small{display:block}
+.pwa-card-copy strong{color:#13244b;font-size:15px}
+.pwa-card-copy small{color:#52617c;font-size:12px;margin-top:2px;line-height:1.4}
+.pwa-install-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:12px 14px;background:#13244b;color:#ffe8a3;font-size:14px;font-weight:700}
+.pwa-install-btn:hover{background:#1b3266}
+.pwa-compact-wrap{margin:12px 0 16px;display:grid;gap:10px}
+.pwa-compact-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #c9d6f0;border-radius:12px;padding:11px 14px;background:#f4f7ff;color:#13244b;font-size:14px;font-weight:700}
+.pwa-compact-btn:hover{border-color:#345de0;background:#ebf0ff}
+.pwa-guide{padding:12px 14px;border:1px solid #d7dfeb;border-radius:12px;background:#fff;color:#18233b;font-size:13px;text-align:left}
+.pwa-guide-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pwa-guide-head .link{margin:0;padding:0;width:auto;font-size:13px}
+.pwa-guide ol{margin:0;padding-left:18px;display:grid;gap:4px;color:#41506b;line-height:1.45}
+.pwa-installed-note{margin-top:10px}
+.shell{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+.app-nav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 @media(max-width:460px){.app-nav{gap:2px;padding:5px}.app-nav button{font-size:10px;padding:10px 2px;white-space:nowrap}.support-link{align-items:flex-start;flex-direction:column;gap:5px}.support-link span{text-align:left}.receipt-details>div{gap:10px}.receipt-amount{font-size:30px}.notif-actions{gap:8px;flex-direction:column;align-items:flex-end}.quick-actions button{font-size:13px}}
