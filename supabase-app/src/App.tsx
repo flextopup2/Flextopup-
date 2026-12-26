@@ -304,6 +304,30 @@ export default function App() {
   const seenOrderStatesRef = useRef<Map<string, string>>(new Map());
   const initialOrdersLoadedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+  const skipAutoLogoutUntilRef = useRef(0);
+  const wasHiddenRef = useRef(false);
+  const sessionRef = useRef<Session | null>(null);
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  const performAutoLogout = useCallback(() => {
+    if (!sessionRef.current) return;
+    if (Date.now() < skipAutoLogoutUntilRef.current) return;
+    void supabase.auth.signOut({ scope: 'local' });
+    setSession(null);
+    setWallet(null);
+    setOrders([]);
+    setProfileName('');
+    setReceiptOrder(null);
+    setShowNotifications(false);
+    setToastOrder(null);
+    setReadNotifKeys([]);
+    seenOrderStatesRef.current = new Map();
+    initialOrdersLoadedRef.current = false;
+    setMessage('For your security, you were signed out when the app closed.');
+  }, []);
 
   const showLiveNotification = useCallback((order: Order) => {
     setToastOrder(order);
@@ -334,6 +358,34 @@ export default function App() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHiddenRef.current = true;
+      } else if (wasHiddenRef.current) {
+        wasHiddenRef.current = false;
+        performAutoLogout();
+      }
+    };
+    const onPageHide = () => {
+      if (Date.now() < skipAutoLogoutUntilRef.current) return;
+      if (sessionRef.current) {
+        void supabase.auth.signOut({ scope: 'local' });
+      }
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) performAutoLogout();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [performAutoLogout]);
 
   const refresh = useCallback(async () => {
     const userId = session?.user?.id;
@@ -604,6 +656,7 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.authorizationUrl) throw new Error('Checkout URL was not returned.');
+      skipAutoLogoutUntilRef.current = Date.now() + 10 * 60 * 1000;
       window.location.assign(data.authorizationUrl);
     } catch (error) { setMessage(await getErrorMessage(error, 'Could not start checkout.')); setBusy(false); }
   }
@@ -1162,14 +1215,32 @@ export default function App() {
     return typeof window !== 'undefined' && window.isSecureContext && 'PublicKeyCredential' in window;
   }
 
+  function isInEmbeddedFrame() {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }
+
+  function formatPasskeyError(error: unknown, fallback: string) {
+    const text = error instanceof Error ? error.message : fallback;
+    if (/publickey-credentials-|permissions policy|not enabled in this document|web authentication/i.test(text)) {
+      return 'Fingerprint sign-in is blocked inside this preview window by your browser. Open your live FlexTopUp site directly in Chrome/Safari (for example, your GitHub Pages link) to use fingerprint sign-in.';
+    }
+    return text;
+  }
+
   async function signInWithPasskey() {
     setBusy(true); setMessage('');
+    skipAutoLogoutUntilRef.current = Date.now() + 2 * 60 * 1000;
     try {
       if (!passkeyAvailable()) throw new Error('Passkey sign-in requires a supported browser and a secure HTTPS connection.');
       const { error } = await supabase.auth.signInWithPasskey();
       if (error) throw error;
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Passkey sign-in failed.'); }
-    finally { setBusy(false); }
+    } catch (error) { setMessage(formatPasskeyError(error, 'Passkey sign-in failed.')); }
+    finally { setBusy(false); skipAutoLogoutUntilRef.current = 0; }
   }
 
   async function refreshPasskeys() {
@@ -1180,14 +1251,15 @@ export default function App() {
 
   async function registerPasskey() {
     setBusy(true); setMessage('');
+    skipAutoLogoutUntilRef.current = Date.now() + 2 * 60 * 1000;
     try {
       if (!passkeyAvailable()) throw new Error('Passkeys require a supported browser and a secure HTTPS connection.');
       const { error } = await supabase.auth.registerPasskey();
       if (error) throw error;
       await refreshPasskeys();
       setMessage('Passkey added. You can now sign in with your device biometrics, PIN, or security key.');
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not add a passkey.'); }
-    finally { setBusy(false); }
+    } catch (error) { setMessage(formatPasskeyError(error, 'Could not add a passkey.')); }
+    finally { setBusy(false); skipAutoLogoutUntilRef.current = 0; }
   }
 
   async function removePasskey(passkeyId: string) {
@@ -1309,7 +1381,33 @@ export default function App() {
       <button className="link" onClick={() => { setRecoveryStep('none'); setMessage(''); }}>Back to sign in</button>
     </section> : !session ? <section className="panel auth">
       <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
-      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : 'Register or sign in with your email address or phone number.'}</p>
+      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : mode === 'login' ? 'Sign in quickly with your fingerprint or password.' : 'Register with your email address or phone number.'}</p>
+      {!phoneOtpSent && mode === 'login' && (
+        <div className="fingerprint-wrap">
+          <button
+            type="button"
+            className="fingerprint-login"
+            onClick={() => void signInWithPasskey()}
+            disabled={busy || !passkeyAvailable()}
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+              <path d="M2 12a10 10 0 0 1 18-6" />
+              <path d="M2 16h.01" />
+              <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+              <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+              <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+            </svg>
+            <span>{busy ? 'Please wait…' : 'Sign in with fingerprint'}</span>
+          </button>
+          {!passkeyAvailable() && <p className="footnote">Fingerprint sign-in needs a supported browser over HTTPS.</p>}
+          {passkeyAvailable() && isInEmbeddedFrame() && <p className="footnote">Open FlexTopUp directly in your browser (not inside a preview window) to use fingerprint sign-in.</p>}
+          <div className="divider">or use your password</div>
+        </div>
+      )}
       {!phoneOtpSent && <div className="row">
         <button type="button" className={authMethod === 'email' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('email'); setMessage(''); }}>Email</button>
         <button type="button" className={authMethod === 'phone' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('phone'); setMessage(''); }}>Phone</button>
@@ -1330,8 +1428,7 @@ export default function App() {
       </form>}
       {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
       {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
-      {!phoneOtpSent && mode === 'login' && <button className="secondary passkey-login" onClick={() => void signInWithPasskey()} disabled={busy || !passkeyAvailable()}>{busy ? 'Please wait…' : 'Sign in with fingerprint / passkey'}</button>}
-      <p className="footnote">{authMethod === 'phone' ? 'New phone accounts must verify by SMS.' : 'Email accounts may need to confirm their address before signing in.'} A 6-digit password is easy to remember but less secure than a longer password.</p>
+      <p className="footnote">{mode === 'login' ? 'New to fingerprint sign-in? Sign in once, then add your fingerprint in Settings. ' : ''}You will be signed out automatically when you close the app.</p>
     </section> : <>
       {showNotifications ? (
         <section className="panel" aria-label="Notifications">

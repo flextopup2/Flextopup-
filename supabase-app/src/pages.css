@@ -62,4 +62,9 @@
 .notif-unread-dot{width:9px;height:9px;border-radius:999px;background:#345de0;flex-shrink:0}
 .quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 16px}
 .quick-actions button{padding:12px 10px;font-size:14px}
+.fingerprint-wrap{margin:18px 0 4px}
+.fingerprint-login{width:100%;display:flex;align-items:center;justify-content:center;gap:11px;border:0;border-radius:14px;padding:16px;background:#13244b;color:#fff;font-size:16px;font-weight:700;box-shadow:0 8px 20px #13244b24}
+.fingerprint-login:hover:not(:disabled){background:#1b3266}
+.fingerprint-login:disabled{opacity:.55;cursor:not-allowed}
+.fingerprint-wrap .divider{margin:18px 0 12px}
 @media(max-width:460px){.app-nav{gap:2px;padding:5px}.app-nav button{font-size:10px;padding:10px 2px;white-space:nowrap}.support-link{align-items:flex-start;flex-direction:column;gap:5px}.support-link span{text-align:left}.receipt-details>div{gap:10px}.receipt-amount{font-size:30px}.notif-actions{gap:8px;flex-direction:column;align-items:flex-end}.quick-actions button{font-size:13px}}

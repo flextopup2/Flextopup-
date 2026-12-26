@@ -20,9 +20,27 @@ if (!url || !publishableKey) {
   throw new Error('Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in supabase-app/.env.local.');
 }
 
+const projectRef = (() => {
+  try {
+    return new URL(url).hostname.split('.')[0];
+  } catch {
+    return '';
+  }
+})();
+
+// Clear any previously saved persistent auth token so closing the app always logs out.
+if (typeof window !== 'undefined' && projectRef) {
+  try {
+    window.localStorage.removeItem(`sb-${projectRef}-auth-token`);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 export const supabase = createClient(url, publishableKey, {
   auth: {
     persistSession: true,
+    storage: typeof window !== 'undefined' ? window.sessionStorage : undefined,
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
