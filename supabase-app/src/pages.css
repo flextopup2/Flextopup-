@@ -67,6 +67,13 @@
 .fingerprint-login:hover:not(:disabled){background:#1b3266}
 .fingerprint-login:disabled{opacity:.55;cursor:not-allowed}
 .fingerprint-wrap .divider{margin:18px 0 12px}
+.auth-links{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:6px}
+.saved-account{display:flex;align-items:center;gap:12px;margin:16px 0 4px;padding:12px 14px;border:1px solid #dce4f3;border-radius:14px;background:#f8faff}
+.saved-avatar{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;background:#13244b;color:#ffe8a3;font-size:17px;font-weight:800;flex-shrink:0}
+.saved-copy{flex:1;min-width:0}
+.saved-copy strong,.saved-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved-copy strong{color:#13244b;font-size:15px}
+.saved-copy small{color:#64748b;font-size:12px;margin-top:2px}
 .offline-banner{display:grid;gap:2px;margin:0 0 14px;padding:11px 14px;border:1px solid #f0c975;border-radius:12px;background:#fff8e6;color:#7a4f00;font-size:13px}
 .offline-banner strong{font-size:14px}
 .pwa-card{display:grid;gap:12px;margin-top:14px;padding:14px;border:1px solid #dce4f3;border-radius:14px;background:#f8faff}

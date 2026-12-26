@@ -54,6 +54,12 @@ type UserPasskey = { id: string; friendly_name?: string; created_at: string; las
 type AppPage = 'home' | 'data' | 'airtime' | 'bills' | 'transfer' | 'settings' | 'support';
 type DataPlan = { network: string; planCode: string; name: string; sellingPriceKobo: number };
 type RecoveryStep = 'none' | 'email-sent' | 'phone-code' | 'new-password';
+type RememberedUser = {
+  method: 'email' | 'phone';
+  email?: string;
+  phone?: string;
+  displayName?: string;
+};
 const ELECTRICITY_DISCOS = [
   { code: '01', short: 'EKEDC', name: 'Eko Electric (EKEDC)' },
   { code: '02', short: 'IKEDC', name: 'Ikeja Electric (IKEDC)' },
@@ -73,6 +79,42 @@ const naira = (kobo: number) => new Intl.NumberFormat('en-NG', { style: 'currenc
 const walletStorageKey = (userId: string) => `flextopup_wallet_${userId}`;
 const dataOrdersStorageKey = (userId: string) => `flextopup_data_orders_${userId}`;
 const readNotifsStorageKey = (userId: string) => `flextopup_read_notifs_${userId}`;
+const rememberedUserStorageKey = 'flextopup_remembered_user';
+function readRememberedUser(): RememberedUser | null {
+  try {
+    const raw = window.localStorage.getItem(rememberedUserStorageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RememberedUser> | null;
+    if (!parsed || (parsed.method !== 'email' && parsed.method !== 'phone')) return null;
+    const email = typeof parsed.email === 'string' && parsed.email.trim() ? parsed.email.trim() : undefined;
+    const phone = typeof parsed.phone === 'string' && parsed.phone.trim() ? parsed.phone.trim() : undefined;
+    const displayName = typeof parsed.displayName === 'string' && parsed.displayName.trim() ? parsed.displayName.trim() : undefined;
+    if (parsed.method === 'email' && !email) return null;
+    if (parsed.method === 'phone' && !phone) return null;
+    return { method: parsed.method, email, phone, displayName };
+  } catch {
+    return null;
+  }
+}
+function writeRememberedUser(user: RememberedUser) {
+  try {
+    window.localStorage.setItem(rememberedUserStorageKey, JSON.stringify({
+      method: user.method,
+      email: user.email,
+      phone: user.phone,
+      displayName: user.displayName,
+    }));
+  } catch {
+    // Ignore storage write errors
+  }
+}
+function clearRememberedUser() {
+  try {
+    window.localStorage.removeItem(rememberedUserStorageKey);
+  } catch {
+    // Ignore storage remove errors
+  }
+}
 const notificationKey = (order: Order) => `${order.reference}:${order.status}`;
 function readStoredReadNotifs(userId: string): string[] {
   try {
@@ -250,16 +292,17 @@ const formatLocalPhone = (value: string) => {
 };
 
 export default function App() {
+  const [rememberedUser, setRememberedUser] = useState<RememberedUser | null>(() => readRememberedUser());
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [password, setPassword] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => readRememberedUser()?.email ?? '');
   const [displayName, setDisplayName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(() => readRememberedUser()?.phone ?? '');
   const [otp, setOtp] = useState('');
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email');
+  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>(() => readRememberedUser()?.method ?? 'email');
   const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>('none');
   const [amount, setAmount] = useState('');
   const [checkoutEmail, setCheckoutEmail] = useState('');
@@ -318,6 +361,7 @@ export default function App() {
     if (Date.now() < skipAutoLogoutUntilRef.current) return;
     void supabase.auth.signOut({ scope: 'local' });
     setSession(null);
+    setPassword('');
     setWallet(null);
     setOrders([]);
     setProfileName('');
@@ -359,6 +403,23 @@ export default function App() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const user = session?.user;
+    if (!user) return;
+    const savedDisplayName = pickString(profileName, user.user_metadata?.display_name) || undefined;
+    const userEmail = pickString(user.email) || undefined;
+    const userPhone = pickString(user.phone ? (formatLocalPhone(user.phone) ?? user.phone) : '') || undefined;
+    if (!userEmail && !userPhone) return;
+    const nextRemembered: RememberedUser = userEmail
+      ? { method: 'email', email: userEmail, phone: userPhone, displayName: savedDisplayName }
+      : { method: 'phone', phone: userPhone, displayName: savedDisplayName };
+    setRememberedUser(nextRemembered);
+    writeRememberedUser(nextRemembered);
+    setAuthMethod(nextRemembered.method);
+    if (nextRemembered.email) setEmail(nextRemembered.email);
+    if (nextRemembered.phone) setPhone(nextRemembered.phone);
+  }, [session, profileName]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
@@ -549,7 +610,8 @@ export default function App() {
   async function submitPhoneAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      const normalizedPhone = toSupabasePhone(phone);
+      const targetPhone = phone || (mode === 'login' ? rememberedUser?.phone ?? '' : '');
+      const normalizedPhone = toSupabasePhone(targetPhone);
       if (!normalizedPhone) throw new Error('Enter a valid 11-digit Nigerian phone number, for example 08012345678.');
       if (!/^\d{6}$/.test(password)) {
         throw new Error('Your password must be exactly 6 digits.');
@@ -558,6 +620,7 @@ export default function App() {
         ? await supabase.auth.signUp({ phone: normalizedPhone, password, options: { data: { display_name: displayName } } })
         : await supabase.auth.signInWithPassword({ phone: normalizedPhone, password });
       if (result.error) throw result.error;
+      setPassword('');
       if (mode === 'register' && !result.data.session) {
         setPhoneOtpSent(true);
         setMessage('We sent a verification code by SMS. Enter it below to finish creating your account.');
@@ -569,11 +632,14 @@ export default function App() {
   async function submitEmailAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
+      const targetEmail = (email || (mode === 'login' ? rememberedUser?.email ?? '' : '')).trim();
+      if (!targetEmail) throw new Error('Enter your email address.');
       if (!/^\d{6}$/.test(password)) throw new Error('Your password must be exactly 6 digits.');
       const result = mode === 'register'
-        ? await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: displayName } } })
-        : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        ? await supabase.auth.signUp({ email: targetEmail, password, options: { data: { display_name: displayName } } })
+        : await supabase.auth.signInWithPassword({ email: targetEmail, password });
       if (result.error) throw result.error;
+      setPassword('');
       if (mode === 'register' && !result.data.session) {
         setMessage('Account created. Check your email to confirm your address, then sign in.');
       }
@@ -595,16 +661,19 @@ export default function App() {
   async function beginPasswordRecovery() {
     setBusy(true); setMessage('');
     try {
-      if (authMethod === 'email') {
-        if (!email.trim()) throw new Error('Enter the email address on your account first.');
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const activeMethod = mode === 'login' && rememberedUser ? rememberedUser.method : authMethod;
+      if (activeMethod === 'email') {
+        const targetEmail = (email || (mode === 'login' ? rememberedUser?.email ?? '' : '')).trim();
+        if (!targetEmail) throw new Error('Enter the email address on your account first.');
+        const { error } = await supabase.auth.resetPasswordForEmail(targetEmail, {
           redirectTo: `${window.location.origin}${window.location.pathname}`,
         });
         if (error) throw error;
         setRecoveryStep('email-sent');
         setMessage('If an account exists for that email, a password reset link will be sent.');
       } else {
-        const normalizedPhone = toSupabasePhone(phone);
+        const targetPhone = phone || (mode === 'login' ? rememberedUser?.phone ?? '' : '');
+        const normalizedPhone = toSupabasePhone(targetPhone);
         if (!normalizedPhone) throw new Error('Enter the 11-digit phone number on your account first.');
         const { error } = await supabase.auth.signInWithOtp({
           phone: normalizedPhone,
@@ -1164,6 +1233,7 @@ export default function App() {
 
   async function signOut() {
     await supabase.auth.signOut();
+    setPassword('');
     setWallet(null);
     setOrders([]);
     setProfileName('');
@@ -1381,58 +1451,91 @@ export default function App() {
       <h2>Check your email</h2>
       <p className="muted">Open the password reset link in your email. It will return you here to choose a new password.</p>
       <button className="link" onClick={() => { setRecoveryStep('none'); setMessage(''); }}>Back to sign in</button>
-    </section> : !session ? <section className="panel auth">
-      <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? 'Welcome back' : 'Create your account'}</h2>
-      <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : mode === 'login' ? 'Sign in quickly with your fingerprint or password.' : 'Register with your email address or phone number.'}</p>
-      {!phoneOtpSent && mode === 'login' && (
-        <div className="fingerprint-wrap">
-          <button
-            type="button"
-            className="fingerprint-login"
-            onClick={() => void signInWithPasskey()}
-            disabled={busy || !passkeyAvailable()}
-          >
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
-              <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
-              <path d="M2 12a10 10 0 0 1 18-6" />
-              <path d="M2 16h.01" />
-              <path d="M21.8 16c.2-2 .131-5.354 0-6" />
-              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
-              <path d="M8.65 22c.21-.66.45-1.32.57-2" />
-              <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
-            </svg>
-            <span>{busy ? 'Please wait…' : 'Sign in with fingerprint'}</span>
-          </button>
-          {!passkeyAvailable() && <p className="footnote">Fingerprint sign-in needs a supported browser over HTTPS.</p>}
-          {passkeyAvailable() && isInEmbeddedFrame() && <p className="footnote">Open FlexTopUp directly in your browser (not inside a preview window) to use fingerprint sign-in.</p>}
-          <div className="divider">or use your password</div>
-        </div>
-      )}
-      {!phoneOtpSent && <div className="row">
-        <button type="button" className={authMethod === 'email' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('email'); setMessage(''); }}>Email</button>
-        <button type="button" className={authMethod === 'phone' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('phone'); setMessage(''); }}>Phone</button>
-      </div>}
-      {phoneOtpSent ? <form onSubmit={verifyPhoneCode} className="stack">
-        <label>6-digit SMS code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} required /></label>
-        <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify and create account'}</button>
-      </form> : authMethod === 'email' ? <form onSubmit={submitEmailAuth} className="stack">
-        {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
-        <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
-        <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
-        <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in with email' : 'Create account with email'}</button>
-      </form> : <form onSubmit={submitPhoneAuth} className="stack">
-        {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
-        <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d\s()-]/g, ''))} placeholder="08012345678" type="tel" inputMode="tel" autoComplete="tel" maxLength={14} required /></label>
-        <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
-        <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-      </form>}
-      {!phoneOtpSent && <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
-      {!phoneOtpSent && mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
-      <p className="footnote">{mode === 'login' ? 'New to fingerprint sign-in? Sign in once, then add your fingerprint in Settings. ' : ''}You will be signed out automatically when you close the app.</p>
-      <PWAInstallButton variant="compact" />
-    </section> : <>
+    </section> : !session ? (() => {
+      const saved = !phoneOtpSent && mode === 'login' ? rememberedUser : null;
+      const savedLabel = saved ? pickString(saved.displayName, saved.email?.split('@')[0], 'FlexTopUp user') : '';
+      const savedFirstName = savedLabel ? savedLabel.split(/\s+/)[0] : '';
+      const savedContact = saved ? (saved.method === 'email' ? saved.email : saved.phone) ?? '' : '';
+      const savedInitial = savedLabel ? savedLabel.charAt(0).toUpperCase() : 'F';
+      const switchAccount = () => {
+        clearRememberedUser();
+        setRememberedUser(null);
+        setEmail('');
+        setPhone('');
+        setPassword('');
+        setMode('login');
+        setMessage('');
+      };
+      return <section className="panel auth">
+        <h2>{phoneOtpSent ? 'Verify your phone' : mode === 'login' ? (savedFirstName ? `Welcome back, ${savedFirstName}` : 'Welcome back') : 'Create your account'}</h2>
+        <p className="muted">{phoneOtpSent ? `Enter the SMS code sent to ${phone}.` : mode === 'login' ? (saved ? 'Use your fingerprint or 6-digit password to continue.' : 'Sign in quickly with your fingerprint or password.') : 'Register with your email address or phone number.'}</p>
+        {saved && (
+          <div className="saved-account">
+            <span className="saved-avatar" aria-hidden="true">{savedInitial}</span>
+            <div className="saved-copy">
+              <strong>{savedLabel}</strong>
+              <small>{savedContact}</small>
+            </div>
+            <button type="button" className="quiet" onClick={switchAccount}>Switch</button>
+          </div>
+        )}
+        {!phoneOtpSent && mode === 'login' && (
+          <div className="fingerprint-wrap">
+            <button
+              type="button"
+              className="fingerprint-login"
+              onClick={() => void signInWithPasskey()}
+              disabled={busy || !passkeyAvailable()}
+            >
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+                <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+                <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+                <path d="M2 12a10 10 0 0 1 18-6" />
+                <path d="M2 16h.01" />
+                <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+                <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+                <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+                <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+              </svg>
+              <span>{busy ? 'Please wait…' : 'Sign in with fingerprint'}</span>
+            </button>
+            {!passkeyAvailable() && <p className="footnote">Fingerprint sign-in needs a supported browser over HTTPS.</p>}
+            {passkeyAvailable() && isInEmbeddedFrame() && <p className="footnote">Open FlexTopUp directly in your browser (not inside a preview window) to use fingerprint sign-in.</p>}
+            <div className="divider">{saved ? 'or enter your password' : 'or use your password'}</div>
+          </div>
+        )}
+        {!phoneOtpSent && !saved && <div className="row">
+          <button type="button" className={authMethod === 'email' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('email'); setMessage(''); }}>Email</button>
+          <button type="button" className={authMethod === 'phone' ? 'primary' : 'secondary'} onClick={() => { setAuthMethod('phone'); setMessage(''); }}>Phone</button>
+        </div>}
+        {phoneOtpSent ? <form onSubmit={verifyPhoneCode} className="stack">
+          <label>6-digit SMS code<input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={6} required /></label>
+          <button className="primary" disabled={busy}>{busy ? 'Verifying…' : 'Verify and create account'}</button>
+        </form> : saved ? <form onSubmit={saved.method === 'email' ? submitEmailAuth : submitPhoneAuth} className="stack">
+          <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete="current-password" /></label>
+          <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form> : authMethod === 'email' ? <form onSubmit={submitEmailAuth} className="stack">
+          {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
+          <label>Email address<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" /></label>
+          <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+          <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in with email' : 'Create account with email'}</button>
+        </form> : <form onSubmit={submitPhoneAuth} className="stack">
+          {mode === 'register' && <label>Full name<input value={displayName} onChange={e => setDisplayName(e.target.value)} required autoComplete="name" /></label>}
+          <label>Phone number<input value={phone} onChange={e => setPhone(e.target.value.replace(/[^\d\s()-]/g, ''))} placeholder="08012345678" type="tel" inputMode="tel" autoComplete="tel" maxLength={14} required /></label>
+          <label>6-digit password<input type="password" value={password} onChange={e => setPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+          <button className="primary" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+        </form>}
+        {!phoneOtpSent && <div className="auth-links">
+          {saved
+            ? <button className="link" type="button" onClick={switchAccount}>Use another account</button>
+            : <button className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setMessage(''); }}>{mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}</button>}
+          {mode === 'login' && <button className="link" onClick={() => void beginPasswordRecovery()} disabled={busy}>Forgot password?</button>}
+        </div>}
+        <p className="footnote">{mode === 'login' ? 'New to fingerprint sign-in? Sign in once, then add your fingerprint in Settings. ' : ''}You will be signed out automatically when you close the app.</p>
+        <PWAInstallButton variant="compact" />
+      </section>;
+    })() : <>
       {showNotifications ? (
         <section className="panel" aria-label="Notifications">
           <div className="row">
@@ -1844,11 +1947,6 @@ export default function App() {
             <label>Confirm new password<input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" minLength={6} maxLength={6} pattern="[0-9]{6}" autoComplete="new-password" required /></label>
             <button className="primary" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
           </form>
-        </section>
-        <section className="panel">
-          <h2>Install app on phone</h2>
-          <p className="muted">Keep FlexTopUp on your home screen for faster access.</p>
-          <PWAInstallButton variant="card" showFallback />
         </section>
         <section className="panel">
           <h2>Install app on phone</h2>
